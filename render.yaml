@@ -1,0 +1,110 @@
+envVarGroups:
+  - name: agent-os-production-shared-secrets
+    envVars:
+      - key: APP_SECRET
+        generateValue: true
+      - key: CREDENTIAL_ENCRYPTION_KEY
+        generateValue: true
+
+services:
+  - type: keyvalue
+    name: agent-os-prod-20261230-queue
+    region: singapore
+    plan: 256mb
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+    persistenceMode: journal-snapshot
+
+  - type: web
+    name: agent-os-prod-20261230-api
+    runtime: python
+    rootDir: apps/api
+    region: singapore
+    plan: 0.5c-512mb
+    buildCommand: pip install .
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.10"
+      - key: ENVIRONMENT
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: WEB_ORIGIN
+        value: http://localhost:3000
+      - key: APPWRITE_ENDPOINT
+        value: https://sgp.cloud.appwrite.io/v1
+      - key: APPWRITE_PROJECT_ID
+        value: 6b34d2990016419828bb
+      - key: APPWRITE_DATABASE_ID
+        value: agent_os_cloud
+      - key: APPWRITE_MEDIA_BUCKET_ID
+        value: agent_os_media
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agent-os-prod-20261230-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: agent-os-prod-20261230-queue
+          type: keyvalue
+          property: connectionString
+      - fromGroup: agent-os-production-shared-secrets
+      - key: APPWRITE_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+
+  - type: worker
+    name: agent-os-prod-20261230-celery
+    runtime: python
+    rootDir: apps/api
+    region: singapore
+    plan: 0.5c-512mb
+    buildCommand: pip install .
+    startCommand: celery -A app.celery_app.celery_app worker --loglevel=INFO --concurrency=1
+    maxShutdownDelaySeconds: 300
+    autoDeployTrigger: "off"
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.10"
+      - key: ENVIRONMENT
+        value: production
+      - key: APPWRITE_ENDPOINT
+        value: https://sgp.cloud.appwrite.io/v1
+      - key: APPWRITE_PROJECT_ID
+        value: 6b34d2990016419828bb
+      - key: APPWRITE_DATABASE_ID
+        value: agent_os_cloud
+      - key: APPWRITE_MEDIA_BUCKET_ID
+        value: agent_os_media
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agent-os-prod-20261230-postgres
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          name: agent-os-prod-20261230-queue
+          type: keyvalue
+          property: connectionString
+      - fromGroup: agent-os-production-shared-secrets
+      - key: APPWRITE_API_KEY
+        sync: false
+      - key: CLOUDFLARE_ACCOUNT_ID
+        sync: false
+      - key: CLOUDFLARE_API_TOKEN
+        sync: false
+
+databases:
+  - name: agent-os-prod-20261230-postgres
+    databaseName: agent_os
+    user: agent_os
+    postgresMajorVersion: "17"
+    region: singapore
+    plan: 0.5c-1g
+    ipAllowList: []
